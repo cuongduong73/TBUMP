@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Kho đề trắc nghiệm</title>
+<style>
+:root{--bg:#f5f6f8;--fg:#1d2330;--card:#fff;--bd:#dde1e8;--ac:#2563eb;--mut:#6b7280}
+@media(prefers-color-scheme:dark){:root{--bg:#12151c;--fg:#e6e9ef;--card:#1c212b;--bd:#2f3744;--ac:#6b9bff;--mut:#9aa3b2}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:720px;margin:0 auto;padding:20px 14px}
+h1{font-size:1.5rem}
+input{width:100%;font:inherit;padding:12px;border-radius:12px;border:1.5px solid var(--bd);background:var(--card);color:inherit}
+a.q{display:block;background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:16px;margin:10px 0;text-decoration:none;color:inherit}
+a.q:hover{border-color:var(--ac)}
+.mut{color:var(--mut);font-size:.88rem}
+</style></head><body><main>
+<h1>Kho đề trắc nghiệm</h1>
+<input id="find" type="search" placeholder="Tìm đề…">
+<div id="list"><p class="mut">Đang tải…</p></div>
+</main>
+<script>
+const list=document.getElementById('list'), find=document.getElementById('find');
+let all=[];
+const plain=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d');
+function draw(){
+  const items=all.filter(q=>plain(q.name).includes(plain(find.value)));
+  list.textContent='';
+  if(!items.length){ list.innerHTML='<p class="mut">Chưa có đề nào.</p>'; return; }
+  items.forEach(q=>{
+    const a=document.createElement('a'); a.className='q'; a.href='quizzes/'+q.file;
+    const n=document.createElement('b'); n.textContent=q.name;
+    const d=document.createElement('div'); d.className='mut'; d.textContent='Cập nhật '+q.date.split('-').reverse().join('/');
+    a.append(n,d); list.append(a);
+  });
+}
+find.oninput=draw;
+fetch('quizzes.json',{cache:'no-store'}).then(r=>r.json()).then(d=>{all=d;draw();})
+  .catch(()=>{list.innerHTML='<p class="mut">Không tải được danh sách đề.</p>';});
+</script></body></html>
