@@ -63,14 +63,9 @@ input[type=checkbox].ton:checked::after{content:"✓";color:var(--acfg);font:700
 .step span{flex:1;font-size:.84rem;color:var(--mut)}
 .step button{width:38px;height:38px;border-radius:10px;border:1.5px solid var(--bd);background:var(--card);font-size:1.2rem;line-height:1}
 .step button:disabled,.step input:disabled{opacity:.4}
-#total{font-size:1.4rem;font-weight:700;font-variant-numeric:tabular-nums}
 input[type=number]{width:76px;height:38px;border-radius:10px;border:1.5px solid var(--bd);background:var(--card);text-align:center;font-weight:700;-moz-appearance:textfield}
 input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .setting{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:18px 0}
-.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.chip{height:38px;min-width:48px;padding:0 12px;border-radius:99px;border:1.5px solid var(--bd);background:var(--card);font-weight:600;font-size:.9rem}
-.chip.on{background:var(--ac);border-color:var(--ac);color:var(--acfg)}
-.chip:disabled{opacity:.4}
 .switch{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--bd);cursor:pointer}
 .switch:has(input:disabled){opacity:.45;cursor:default}
 .switch input{appearance:none;flex:none;width:46px;height:28px;margin:0;border-radius:99px;background:var(--bd);position:relative;cursor:pointer;transition:background .2s}
@@ -210,7 +205,8 @@ function showStart(){
   const nBm=Q.filter(q=>store.bm[q.id]).length;
   const done=Q.filter(q=>store.res[q.id]).length, ok=Q.filter(q=>store.res[q.id]&&store.res[q.id].ok).length;
   const nNew=Q.length-done;
-  // Số câu chủ đề = 0 -> lấy hết chủ đề đó. Tổng được đếm tự động từ các chủ đề.
+  // Bước 1: gom bộ câu từ các chủ đề được tích (số câu chủ đề = 0 -> lấy hết chủ đề đó)
+  // Bước 2: tổng số câu khác 0 -> lấy ngẫu nhiên từng đó câu từ bộ này; 0 -> lấy cả bộ
   const old=cfg.mode; // cấu hình lưu bởi bản cũ (có 2 chế độ 'rand' / 'man')
   const cards=DATA.topics.map((t,i)=>{
     let c=(cfg.t&&cfg.t[i])||{on:true,n:0};
@@ -225,7 +221,6 @@ function showStart(){
         <input type="number" class="tn" data-i="${i}" min="0" value="${c.n}" inputmode="numeric" aria-label="Số câu">
         <button type="button" data-i="${i}" data-d="1" aria-label="Thêm một câu">+</button></div></div>`;
   }).join('');
-  const chips=(id,list)=>list.map(([v,l])=>`<button type="button" class="chip" data-for="${id}" data-v="${v}">${l}</button>`).join('');
   app.innerHTML=`<div class="page">
     <h2>Tạo bài làm</h2>
     <p class="lead">${Q.length} câu hỏi, ${DATA.topics.length} chủ đề. ${done?`Bạn đã làm ${done} câu, đúng ${ok}.`:'Thứ tự câu và phương án thay đổi mỗi lần làm.'}</p>
@@ -235,11 +230,10 @@ function showStart(){
     <div class="topics">${cards}</div>
     <h3>Thiết lập</h3>
     <div class="card">
-      <div class="setting" style="margin-top:0"><span><b>Tổng số câu</b> <span class="mut" id="tnote"></span></span>
-        <output id="total"></output></div>
-      <div class="setting"><label for="mins"><b>Thời gian (phút)</b></label>
-        <span class="chips">${chips('mins',[[15,'15'],[45,'45'],[60,'60'],[0,'Không giới hạn']])}
-        <input type="number" id="mins" min="0" value="${cfg.mins===undefined?60:cfg.mins}" inputmode="numeric"></span></div>
+      <div class="setting" style="margin-top:0"><label for="total"><b>Tổng số câu</b> <span class="mut" id="tnote"></span></label>
+        <input type="number" id="total" min="0" value="${old==='man'?0:cfg.total===undefined?60:cfg.total}" inputmode="numeric"></div>
+      <div class="setting"><label for="mins"><b>Thời gian (phút)</b> <span class="mut">(0 = không giới hạn)</span></label>
+        <input type="number" id="mins" min="0" value="${cfg.mins===undefined?60:cfg.mins}" inputmode="numeric"></div>
       <label class="switch"><span>Chỉ lấy các câu chưa làm <span class="mut">(còn ${nNew}/${Q.length})</span></span><input type="checkbox" id="onlynew" ${cfg.fresh&&nNew?'checked':''} ${nNew?'':'disabled'}></label>
       <label class="switch"><span>Chỉ lấy câu đã đánh dấu ★ <span class="mut">(${nBm})</span></span><input type="checkbox" id="onlybm" ${cfg.only&&nBm?'checked':''} ${nBm?'':'disabled'}></label>
     </div>
@@ -258,31 +252,30 @@ function showStart(){
   // số câu thực lấy của một chủ đề (0 = lấy hết)
   const take=(i,P)=>{ const w=wanted(tn(i)); return w?Math.min(w,P[i].length):P[i].length; };
   function refresh(){
-    const P=pools(); let sum=0, allZero=true;
+    const P=pools(); let sum=0;
     DATA.topics.forEach((t,i)=>{
       const inp=tn(i), on=ton(i), len=P[i].length, w=wanted(inp);
       app.querySelector('.av[data-i="'+i+'"]').textContent=len;
       inp.max=len; inp.disabled=!on;
       inp.value=w?Math.min(w,len):0;
       app.querySelector('.hint[data-i="'+i+'"]').textContent = on&&!w ? 'Lấy tất cả '+len+' câu' : 'Số câu lấy';
-      if(on){ sum+=take(i,P); if(w) allZero=false; }
+      if(on) sum+=take(i,P);
     });
-    $('#total').textContent = allZero?0:sum;
-    $('#tnote').textContent = allZero?'(0 = lấy tất cả câu của các chủ đề đã chọn)':'(tự đếm theo các chủ đề)';
+    const total=wanted($('#total'));
+    $('#tnote').textContent = !total ? '(0 = lấy cả bộ '+sum+' câu)'
+      : total<sum ? '(lấy ngẫu nhiên từ bộ '+sum+' câu)' : '(bộ chỉ có '+sum+' câu, lấy hết)';
     $('#rule').textContent = 'Số câu của mỗi chủ đề: 0 = lấy tất cả câu trong chủ đề đó. Không muốn lấy chủ đề nào thì bỏ tích.';
-    // giao diện: tóm tắt, chip đang chọn, nút +/−
-    const n=sum, mins=+$('#mins').value||0;
+    // giao diện: tóm tắt, nút +/−
+    const n=total?Math.min(total,sum):sum, mins=+$('#mins').value||0;
     $('#sum').innerHTML=n?`<b>${n} câu</b><span class="mut">${mins?mins+' phút':'Không giới hạn thời gian'}</span>`
       :'<b>Chưa có câu nào</b><span class="mut">Chọn chủ đề hoặc tắt bớt bộ lọc.</span>';
     $('#go').disabled=!n;
-    app.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on', +c.dataset.v===mins));
     app.querySelectorAll('.step button').forEach(b=>{ const inp=tn(+b.dataset.i);
       b.disabled=inp.disabled || (+b.dataset.d<0 ? +inp.value<=0 : +inp.value>=+inp.max); });
   }
   const setNum=(inp,v)=>{ inp.value=v; inp.dataset.want=v; refresh(); };
-  app.querySelectorAll('.chip').forEach(c=>c.onclick=()=>setNum($('#'+c.dataset.for), +c.dataset.v));
   app.querySelectorAll('.step button').forEach(b=>b.onclick=()=>{ const inp=tn(+b.dataset.i); setNum(inp, Math.max(0,+inp.value+ +b.dataset.d)); });
-  app.onchange=e=>{ if(e.target.type==='number') e.target.dataset.want=Math.max(0,parseInt(e.target.value)||0); refresh(); };
+  app.onchange=e=>{ if(e.target.id==='mins' && e.target.value==='') e.target.value=60; if(e.target.type==='number') e.target.dataset.want=Math.max(0,parseInt(e.target.value)||0); refresh(); };
   refresh();
   const setAll=v=>{ app.querySelectorAll('.ton').forEach(c=>c.checked=v); refresh(); };
   $('#selall').onclick=()=>setAll(true);
@@ -292,9 +285,11 @@ function showStart(){
     refresh();
     const P=pools(); let idx=[];
     DATA.topics.forEach((t,i)=>{ if(ton(i)) idx=idx.concat(shuffle(P[i].slice()).slice(0,take(i,P))); });
+    const total=wanted($('#total'));
+    if(total) idx=shuffle(idx).slice(0,total);
     if(!idx.length){ alert('Chưa có câu hỏi nào được chọn. Hãy chọn chủ đề và số câu.'); return; }
     const mins=Math.max(0,parseInt($('#mins').value)||0);
-    store.cfg={mins, only:only(), fresh:fresh(),
+    store.cfg={total, mins, only:only(), fresh:fresh(),
       t:DATA.topics.map((t,i)=>({on:ton(i), n:wanted(tn(i))}))};
     save(); startSession(idx,false,mins);
   };
