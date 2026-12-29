@@ -23,6 +23,12 @@ button:disabled{cursor:default}
 h2{font-size:1.6rem;line-height:1.25;margin:0;letter-spacing:-.01em} h3{font-size:1.05rem;margin:28px 0 10px}
 .mut{color:var(--mut)} .good{color:var(--ok)} .badc{color:var(--bad)}
 
+#syncbtn{flex:none;margin-left:auto;display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:none;color:var(--mut);cursor:pointer}
+#syncbtn:hover{background:var(--soft)}
+#syncbtn.on,#syncbtn.busy{color:var(--ac)}
+#syncbtn.err{color:var(--bad)}
+#syncbtn.busy svg{animation:syncspin 1s linear infinite}
+@keyframes syncspin{to{transform:rotate(360deg)}}
 header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--bd);padding-top:env(safe-area-inset-top)}
 .hrow{max-width:1080px;margin:0 auto;display:flex;align-items:center;gap:12px;padding:10px 16px;min-height:56px}
 .hrow h1{font-size:.98rem;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
@@ -245,11 +251,18 @@ async function gistId(){
   id=found.length ? found[0].id : (await gh('/gists',{method:'POST', body:JSON.stringify({description:DESC, public:false, files:{'README.md':{content:'Lịch sử làm bài tex2quiz'}}})})).id;
   ls.set(GID,id); return id;
 }
-function showSync(msg){ syncMsg=msg; const el=$('#syncmsg'); if(el) el.textContent=msg; }
+let syncState=''; // '', 'busy', 'err'
+function showSync(msg,state){ syncMsg=msg; syncState=state||''; paintSync(); }
+function paintSync(){
+  const b=$('#syncbtn'); if(!b) return;
+  const on=!!ls.get(TK), label=on?(syncMsg||'Đồng bộ đang bật'):'Bật đồng bộ';
+  b.title=label; b.setAttribute('aria-label',label);
+  b.className=!on?'':syncState||'on';
+}
 async function syncNow(){
   if(SAVED || !ls.get(TK)) return;
   if(syncing){ syncAgain=true; return; }
-  syncing=true; clearTimeout(syncTimer); syncTimer=null; showSync('Đang đồng bộ…');
+  syncing=true; clearTimeout(syncTimer); syncTimer=null; showSync('Đang đồng bộ…','busy');
   try{
     const id=await gistId(), file=(await gh('/gists/'+id)).files[GFILE];
     let remote=null;
@@ -261,7 +274,7 @@ async function syncNow(){
     if(changed && view==='start') showStart();
   }catch(e){
     if(e.status===404) ls.del(GID); // gist đã bị xóa: lần sau tìm hoặc tạo lại
-    showSync(e.status===401 ? 'Token sai hoặc hết hạn' : 'Chưa đồng bộ được ('+e.message+'), sẽ thử lại');
+    showSync(e.status===401 ? 'Token sai hoặc hết hạn' : 'Chưa đồng bộ được ('+e.message+'), sẽ thử lại','err');
     if(e.status!==401) schedule(30000);
   }
   syncing=false;
@@ -269,17 +282,22 @@ async function syncNow(){
 }
 function schedule(ms){ if(!syncTimer) syncTimer=setTimeout(syncNow, ms); }
 function save(){ if(SAVED) return; stamp(); ls.set(KEY, JSON.stringify(store)); if(ls.get(TK)) schedule(5000); }
+// Nút biểu tượng ở góc phải đầu trang (tạo bằng JS nên không có trong file kết quả đã lưu)
 function syncBox(){
   if(SAVED) return;
-  const d=document.createElement('div'), on=!!ls.get(TK);
-  d.style.cssText='margin:18px 0;text-align:center';
-  d.innerHTML='<button type="button" id="syncbtn" style="padding:8px 14px;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--fg);font:inherit;cursor:pointer">'+(on?'Tắt đồng bộ':'Đồng bộ')+'</button> <small id="syncmsg" style="color:var(--mut)"></small>';
-  app.appendChild(d); showSync(syncMsg);
-  $('#syncbtn').onclick=()=>{
-    if(on){ if(!confirm('Tắt đồng bộ trên trình duyệt này?')) return; ls.del(TK); ls.del(GID); syncMsg=''; }
-    else{ const t=(prompt('Dán GitHub token (chỉ cấp quyền gist):')||'').trim(); if(!t) return; ls.set(TK,t); }
-    showStart(); syncNow();
+  const btn=document.createElement('button'); btn.type='button'; btn.id='syncbtn';
+  btn.innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-15.5-6.2L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 15.5 6.2L21 16"/><path d="M16 16h5v5"/></svg>';
+  $('header .hrow').appendChild(btn);
+  btn.onclick=()=>{
+    if(ls.get(TK)){
+      if(!confirm((syncMsg||'Đồng bộ đang bật')+'\n\nOK: tắt đồng bộ trên trình duyệt này\nHủy: giữ bật và đồng bộ ngay')){ syncNow(); return; }
+      ls.del(TK); ls.del(GID); showSync('');
+    }else{
+      const t=(prompt('Dán GitHub token (chỉ cấp quyền gist):')||'').trim(); if(!t) return;
+      ls.set(TK,t); paintSync(); syncNow();
+    }
   };
+  paintSync();
 }
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden || syncTimer) syncNow(); });
 window.addEventListener('online', syncNow);
@@ -396,7 +414,6 @@ function showStart(){
   };
   $('#bml').onclick = showBookmarks;
   const c=$('#clr'); if(c) c.onclick=()=>{ if(confirm('Xóa toàn bộ kết quả & thời gian đã lưu?')){ store.res={}; save(); showStart(); } };
-  syncBox();
 }
 
 function startSession(idx, review, mins){
@@ -680,5 +697,5 @@ document.addEventListener('click', e=>{
   z.onclick=()=>z.remove(); document.body.appendChild(z);
 });
 
-if(SAVED) openSaved(); else { showStart(); syncNow(); }
+if(SAVED) openSaved(); else { syncBox(); showStart(); syncNow(); }
 </script></body></html>
