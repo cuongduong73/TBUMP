@@ -207,7 +207,7 @@ function showStart(){
   <div class="mut">${Q.length} chi tiết, ${F.length} hình. Đã làm ${done}, đúng ${ok}.</div>
   <div class="modes">
     <button class="btn" data-m="study">Học tập<small>Không giới hạn thời gian, chấm từng câu</small></button>
-    <button class="btn" data-m="run">Chạy trạm<small>Đếm ngược từng câu, chấm sau khi chạy xong</small></button></div>
+    <button class="btn" data-m="run">Chạy trạm<small>Đếm ngược từng câu, dừng giờ khi chấm</small></button></div>
   <div class="card">
     <div class="line"><label>Tổng số câu (0 = tất cả)</label><input type="number" id="total" min="0" value="${c.total}"></div>
     <div class="line" id="tline"><label>Tổng thời gian (phút)</label><input type="number" id="mins" min="1" value="${c.mins}"></div>
@@ -272,18 +272,19 @@ function showBookmarks(){
 }
 
 function start(ids,mode,per){
-  S={ids,mode,per,i:0,typed:{},shown:{},grade:{},list:false,review:mode!=='run'};
+  S={ids,mode,per,i:0,typed:{},shown:{},grade:{},list:false,run:mode==='run',late:{}};
   showQ();
 }
 
 function showQ(){
   view='quiz'; clearInterval(timer);
-  const k=S.ids[S.i], q=Q[k], f=F[q.f], n=S.ids.length, run=!S.review, open=S.shown[k], g=S.grade[k];
+  const k=S.ids[S.i], q=Q[k], f=F[q.f], n=S.ids.length, open=S.shown[k], g=S.grade[k];
+  const run=S.run&&!S.done, timing=run&&!open; // chỉ tính giờ khi chưa chốt đáp án
   const val=S.typed[k]||'', match=same(val,plain(f.names[q.n-1]));
   app.innerHTML=`<div class="meta"><button class="btn" id="home">${S.bm?'Danh sách ★':'Thoát'}</button>
-    <span><b>Câu ${S.i+1}/${n}</b>${run?' <b id="clock"></b>':''}</span>
+    <span><b>Câu ${S.i+1}/${n}</b>${run?' <b id="clock">'+(open?(S.late[k]?'Hết giờ':'⏸ Dừng giờ'):'')+'</b>':''}</span>
     <button class="btn" id="bm" aria-label="Đánh dấu">${store.bm[q.id]?'★':'☆'}</button></div>
-  <div class="bar"><i id="bar" style="width:${run?100:(S.i+1)*100/n}%"></i></div>
+  <div class="bar"><i id="bar" style="width:${timing?100:(S.i+1)*100/n}%"></i></div>
   <div class="quiz"><div class="card fig">${f.imgs.map(s=>`<img src="${s}" alt="Hình giải phẫu">`).join('')||'<p class="no">Không tìm thấy hình '+esc(f.path)+'</p>'}</div>
   <div class="card"><div class="mut">${esc(DATA.topics[q.t])}</div>
     <p class="ask"><span class="pin">${q.n}</span>Chi tiết số ${q.n} là gì?</p>
@@ -293,8 +294,8 @@ function showQ(){
       <div class="row"><button class="btn yes ${g===true?'sel':''}" id="yes">Tôi đúng (1)</button><button class="btn no ${g===false?'sel':''}" id="no">Tôi sai (2)</button></div>
       <div class="row"><button class="btn" id="list">${S.list?'Ẩn':'Hiện'} tên tất cả chi tiết</button></div>
       ${S.list?'<ol>'+f.names.map((x,j)=>`<li class="${j+1===q.n?'cur':''}">${x}</li>`).join('')+'</ol>':''}`
-    :`<div class="row"><button class="btn pri" id="act">${run?'Chốt, sang trạm sau':'Hiện đáp án'}</button></div>`}
-    ${run?'':`<div class="row"><button class="btn" id="prev" ${S.i?'':'disabled'}>Câu trước</button><button class="btn" id="next">${S.i<n-1?'Câu sau':S.bm?'Về danh sách ★':'Xem kết quả'}</button></div>`}
+    :`<div class="row"><button class="btn pri" id="act">${run?'Chốt đáp án':'Hiện đáp án'}</button></div>`}
+    ${timing?'':`<div class="row">${run?'':`<button class="btn" id="prev" ${S.i?'':'disabled'}>Câu trước</button>`}<button class="btn ${run?'pri':''}" id="next">${S.i<n-1?(run?'Sang trạm sau':'Câu sau'):S.bm?'Về danh sách ★':'Xem kết quả'}</button></div>`}
   </div></div>`;
   app.style.setProperty('--top',$('header').offsetHeight+'px');
   $('#home').onclick=()=>{ if(S.bm) showBookmarks(); else if(confirm('Thoát bài đang làm? Các câu đã chấm vẫn được lưu.')) showStart(); };
@@ -305,32 +306,30 @@ function showQ(){
     $('#yes').onclick=()=>mark(true); $('#no').onclick=()=>mark(false);
     $('#list').onclick=()=>{ S.list=!S.list; showQ(); };
   } else {
-    $('#act').onclick=run?advance:()=>{ S.shown[k]=true; showQ(); };
+    $('#act').onclick=reveal;
     $('#ans').focus({preventScroll:true});
   }
-  if(run){
+  if(timing){
     const end=Date.now()+S.per*1000;
     const tick=()=>{ const left=(end-Date.now())/1000;
-      if(left<=0) return advance();
+      if(left<=0){ S.late[k]=true; S.at=Date.now(); return reveal(); }
       $('#clock').textContent='⏱ '+fmt(left);
       $('#bar').style.width=left*100/S.per+'%';
       $('#bar').parentNode.classList.toggle('warn',left<=5); };
     timer=setInterval(tick,100); tick();
   } else {
-    $('#prev').onclick=()=>go(-1);
+    if($('#prev')) $('#prev').onclick=()=>go(-1);
     $('#next').onclick=()=>S.i<n-1?go(1):S.bm?showBookmarks():result();
   }
 }
 function go(d){ S.i+=d; S.list=false; showQ(); scrollTo(0,0); }
-function advance(){
-  if(S.i<S.ids.length-1) return go(1);
-  // hết trạm: chuyển sang pha tự chấm
-  S.review=true; S.i=0; S.ids.forEach(k=>S.shown[k]=true); S.list=false;
-  alert('Đã chạy xong. Bây giờ đối chiếu đáp án và tự chấm từng câu.'); showQ();
+function reveal(){
+  const z=$('#zoom'); if(z) z.remove();
+  S.shown[S.ids[S.i]]=true; showQ();
 }
 
 function result(){
-  view='result';
+  view='result'; S.done=true;
   const n=S.ids.length, ok=S.ids.filter(k=>S.grade[k]===true).length;
   const redo=S.ids.filter(k=>S.grade[k]!==true), raw=S.ids.filter(k=>S.grade[k]===undefined).length;
   const rows=DATA.topics.map((t,i)=>{ const a=S.ids.filter(k=>Q[k].t===i);
@@ -349,7 +348,7 @@ function result(){
 document.addEventListener('keydown',e=>{
   if(view!=='quiz'||e.isComposing||e.ctrlKey||e.metaKey||e.altKey) return;
   const typing=e.target.id==='ans' && !e.target.readOnly;
-  if(e.key==='Enter' && !e.target.closest('button')){ e.preventDefault(); if(!e.repeat) ($('#act')||$('#next')).click(); }
+  if(e.key==='Enter' && !e.target.closest('button')){ e.preventDefault(); if(!e.repeat && Date.now()-(S.at||0)>700) ($('#act')||$('#next')).click(); }
   else if(!typing){
     const id={'1':'#yes','2':'#no',ArrowLeft:'#prev',ArrowRight:'#next'}[e.key];
     if(id && $(id)) $(id).click();
