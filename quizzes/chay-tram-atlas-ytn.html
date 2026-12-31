@@ -39,13 +39,17 @@ input[type=checkbox]{width:22px;height:22px;flex:none;accent-color:var(--ac)}
 .quiz{display:grid;gap:14px;margin-top:12px}.quiz>*{min-width:0}.quiz .card{margin:0}
 .fig img{display:block;width:100%;max-height:52vh;object-fit:contain;background:#fff;border-radius:8px;cursor:zoom-in}
 .fig img+img{margin-top:8px}
+/* hình luôn đi theo khi cuộn để đối chiếu với nội dung */
+.fig{position:sticky;top:calc(var(--top,57px) + 8px);z-index:2;overflow:auto;max-height:calc(100vh - var(--top,57px) - 16px);box-shadow:0 6px 16px #0002}
+@media(max-width:879px){.quiz{display:flex;flex-direction:column}.quiz .fig{top:var(--top,57px);padding:8px;max-height:calc(42vh + 18px)}.fig img{max-height:42vh}}
+#ans{scroll-margin-top:calc(var(--top,57px) + 46vh)}
 .ask{display:flex;gap:14px;align-items:center;font-size:1.2rem;font-weight:600;margin:0 0 14px}
 .pin{flex:none;min-width:54px;height:54px;border-radius:50% 50% 50% 4px;background:var(--pin);color:var(--card);display:grid;place-items:center;font-size:1.4rem;font-weight:800}
 #ans{width:100%;padding:13px;font-size:1.1rem;border:2px solid var(--bd);border-radius:10px;background:var(--card)}
 .key{background:var(--soft);border-radius:10px;padding:12px 14px;margin-top:12px}.key b{display:block;font-size:1.2rem}
 ol{padding-left:2.2em;margin:12px 0 0;columns:2 210px}li{break-inside:avoid;padding:2px 0}li.cur{color:var(--pin);font-weight:800}
 .stat{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--bd)}
-@media(min-width:880px){.quiz{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:start}.fig img{max-height:calc(100vh - 200px)}}
+@media(min-width:880px){.quiz{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:start}.fig img{max-height:calc(100vh - var(--top,57px) - 56px)}}
 @media(max-width:480px){.modes{grid-template-columns:1fr}}
 .bmrow{display:flex;gap:12px;align-items:center;width:100%;margin-top:10px;text-align:left}
 .bmrow img{width:72px;height:54px;object-fit:contain;background:#fff;border-radius:6px}
@@ -292,6 +296,7 @@ function showQ(){
     :`<div class="row"><button class="btn pri" id="act">${run?'Chốt, sang trạm sau':'Hiện đáp án'}</button></div>`}
     ${run?'':`<div class="row"><button class="btn" id="prev" ${S.i?'':'disabled'}>Câu trước</button><button class="btn" id="next">${S.i<n-1?'Câu sau':S.bm?'Về danh sách ★':'Xem kết quả'}</button></div>`}
   </div></div>`;
+  app.style.setProperty('--top',$('header').offsetHeight+'px');
   $('#home').onclick=()=>{ if(S.bm) showBookmarks(); else if(confirm('Thoát bài đang làm? Các câu đã chấm vẫn được lưu.')) showStart(); };
   $('#bm').onclick=()=>{ if(store.bm[q.id]) delete store.bm[q.id]; else store.bm[q.id]=1; save(); $('#bm').textContent=store.bm[q.id]?'★':'☆'; };
   $('#ans').oninput=e=>S.typed[k]=e.target.value;
